@@ -62,36 +62,37 @@ const MainAdmin = () => {
 
   return (
     <Layout className="admin-layout">
-      <Header className="admin-topbar">
-        <div className="admin-topbar-inner">
-          <Button
-            className="admin-mobile-menu"
-            aria-label="Abrir menu de administração"
-            icon={<MenuOutlined />}
-            onClick={() => setDrawerOpen(true)}
-          />
-          <Link to="/admin" className="utente-brand admin-brand">
-            <img className="brand-logo brand-logo--compact" src={logo} alt="ACMA LDA" />
-            <span className="utente-brand-label"><small>Painel administrativo</small></span>
+      <Header className="site-header workspace-site-header">
+        <div className="header-inner workspace-header-inner">
+          <Link to="/admin" className="brand workspace-brand" aria-label="ACMA, painel administrativo">
+            <img className="brand-logo brand-logo--header" src={logo} alt="ACMA LDA" />
+            <span className="brand-copy">
+              <strong>Consultoria &amp; Formação</strong>
+              <small>Painel administrativo</small>
+            </span>
           </Link>
-          <div className="utente-account">
-            <Avatar icon={<UserOutlined />} />
-            <span>{displayName}</span>
+          <nav className="desktop-nav workspace-desktop-nav" aria-label="Navegação administrativa">
+            {menu('horizontal')}
+          </nav>
+          <div className="header-actions workspace-header-actions">
+            <span className="workspace-user">
+              <Avatar icon={<UserOutlined />} />
+              <span className="workspace-account-name">{displayName}</span>
+            </span>
+            <Button type="primary" className="header-login workspace-logout" icon={<LogoutOutlined />} onClick={endSession}>
+              Sair
+            </Button>
             <Button
-              type="text"
-              icon={<LogoutOutlined />}
-              aria-label="Terminar sessão"
-              title="Terminar sessão"
-              onClick={endSession}
+              className="mobile-menu-trigger workspace-menu-trigger"
+              aria-label="Abrir menu de administração"
+              icon={<MenuOutlined />}
+              onClick={() => setDrawerOpen(true)}
             />
           </div>
         </div>
       </Header>
 
       <Layout className="admin-workspace">
-        <aside className="admin-sidebar">
-          {menu('inline')}
-        </aside>
         <Content className="admin-content">
           <Routes>
             <Route index element={<Ahome />} />

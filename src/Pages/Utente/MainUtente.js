@@ -35,14 +35,14 @@ const UtenteInicio = () => {
         <div>
           <span className="eyebrow">Área do utente</span>
           <h1>Olá, {displayName}</h1>
-          <p>Consulte os seus certificados ou volte ao site principal da ACMA.</p>
+          <p>O que pretende fazer hoje?</p>
         </div>
-        <span className="utente-session-badge"><UserOutlined /> Sessão autenticada</span>
       </header>
 
       <section className="utente-shortcuts" aria-label="Acessos rápidos">
         <Card className="utente-shortcut-card" bordered={false}>
           <span className="utente-shortcut-icon"><FileProtectOutlined /></span>
+          <span className="workspace-card-arrow" aria-hidden="true"><ArrowRightOutlined /></span>
           <span className="utente-shortcut-label">Os seus documentos</span>
           <h2>Certificados</h2>
           <p>Pesquise certificados associados ao seu e-mail e NUIT.</p>
@@ -53,6 +53,7 @@ const UtenteInicio = () => {
 
         <Card className="utente-shortcut-card utente-shortcut-card--soft" bordered={false}>
           <span className="utente-shortcut-icon"><VideoCameraOutlined /></span>
+          <span className="workspace-card-arrow" aria-hidden="true"><ArrowRightOutlined /></span>
           <span className="utente-shortcut-label">Formação à distância</span>
           <h2>Sala Online</h2>
           <p>Aceda às ligações das aulas e prepare uma sessão online.</p>
@@ -106,36 +107,37 @@ const MainUtente = () => {
 
   return (
     <Layout className="utente-layout">
-      <Header className="utente-topbar">
-        <div className="utente-topbar-inner">
-          <Button
-            className="utente-mobile-menu"
-            aria-label="Abrir menu do utente"
-            icon={<MenuOutlined />}
-            onClick={() => setDrawerOpen(true)}
-          />
-          <Link to="/utente" className="utente-brand">
-            <img className="brand-logo brand-logo--compact" src={logo} alt="ACMA LDA" />
-            <span className="utente-brand-label"><small>Área do utente</small></span>
+      <Header className="site-header workspace-site-header">
+        <div className="header-inner workspace-header-inner">
+          <Link to="/utente" className="brand workspace-brand" aria-label="ACMA, área do utente">
+            <img className="brand-logo brand-logo--header" src={logo} alt="ACMA LDA" />
+            <span className="brand-copy">
+              <strong>Consultoria &amp; Formação</strong>
+              <small>Área do utente</small>
+            </span>
           </Link>
-          <div className="utente-account">
-            <Avatar icon={<UserOutlined />} />
-            <span>{displayName}</span>
+          <nav className="desktop-nav workspace-desktop-nav" aria-label="Navegação do utente">
+            {menu('horizontal')}
+          </nav>
+          <div className="header-actions workspace-header-actions">
+            <span className="workspace-user">
+              <Avatar icon={<UserOutlined />} />
+              <span className="workspace-account-name">{displayName}</span>
+            </span>
+            <Button type="primary" className="header-login workspace-logout" icon={<LogoutOutlined />} onClick={endSession}>
+              Sair
+            </Button>
             <Button
-              type="text"
-              icon={<LogoutOutlined />}
-              aria-label="Terminar sessão"
-              title="Terminar sessão"
-              onClick={endSession}
+              className="mobile-menu-trigger workspace-menu-trigger"
+              aria-label="Abrir menu do utente"
+              icon={<MenuOutlined />}
+              onClick={() => setDrawerOpen(true)}
             />
           </div>
         </div>
       </Header>
 
       <Layout className="utente-workspace">
-        <aside className="utente-sidebar">
-          {menu('inline')}
-        </aside>
         <Content className="utente-content">
           <Routes>
             <Route index element={<UtenteInicio />} />

@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { ArrowLeftOutlined, ArrowRightOutlined } from '@ant-design/icons';
-import evento1 from '../../assets/img/evento1.jpg';
 import prevencaoIncendiosImg from '../../assets/img/prevencao-incendios.jpg';
 import sobrevivenciaMarImg from '../../assets/img/sobrevivencia-mar.jpg';
 import segurancaMaritimaImg from '../../assets/img/seguranca-maritima.jpg';
+import RandomEventPhoto from './RandomEventPhoto';
 import { useLanguage } from '../../i18n/LanguageContext';
 
 const events = [
@@ -11,7 +11,6 @@ const events = [
     id: 1,
     title: 'BST & DSD Training',
     category: 'Formação marítima',
-    image: evento1,
     description: 'Programa intensivo de formação em Basic Safety Training e Designated Security Duties, em parceria com a MARPERITA.',
     objective: 'Preparar profissionais para operações seguras em ambientes marítimos, com conteúdos alinhados com as normas internacionais da IMO.',
     audience: 'Tripulantes, oficiais de segurança, gestores marítimos e profissionais da indústria naval.',
@@ -68,7 +67,11 @@ const Eventos = () => {
         <p className="page-lead">{t(selectedEvent.description)}</p>
       </div>
       <article className="detail-panel">
-        <img className="detail-panel-image" src={selectedEvent.image} alt={t(selectedEvent.title)} />
+        {selectedEvent.id === 1 ? (
+          <RandomEventPhoto className="detail-panel-image" alt={t(selectedEvent.title)} />
+        ) : (
+          <img className="detail-panel-image" src={selectedEvent.image} alt={t(selectedEvent.title)} />
+        )}
         <div className="detail-panel-content">
           <h2>{t('Sobre a formação')}</h2>
           <p>{t(selectedEvent.objective)}</p>
@@ -91,7 +94,11 @@ const Eventos = () => {
       <div className="catalog-grid">
         {events.map((event) => (
           <article className="catalog-card" key={event.id}>
-            <img className="catalog-card-image" src={event.image} alt={t(event.title)} />
+            {event.id === 1 ? (
+              <RandomEventPhoto className="catalog-card-image" alt={t(event.title)} />
+            ) : (
+              <img className="catalog-card-image" src={event.image} alt={t(event.title)} />
+            )}
             <div className="catalog-card-body">
               <span className="eyebrow">{t(event.category)}</span>
               <h3>{t(event.title)}</h3>

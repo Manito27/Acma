@@ -79,6 +79,10 @@ const App = () => {
           <div className="header-inner">
             <Link to="/" className="brand" aria-label={t('ACMA, página inicial')}>
               <img className="brand-logo brand-logo--header" src={logo} alt="ACMA LDA" />
+              <span className="brand-copy">
+                <strong>{t('Consultoria & Formação')}</strong>
+                <small>{t('Maputo, Moçambique')}</small>
+              </span>
             </Link>
 
             <nav className="desktop-nav" aria-label={t('Navegação principal')}>
@@ -109,6 +113,7 @@ const App = () => {
         </Header>
 
         <Drawer
+          className="site-nav-drawer"
           title={<span className="drawer-brand">ACMA <small>{t('Consultoria & Formação')}</small></span>}
           placement="right"
           open={mobileMenuOpen}

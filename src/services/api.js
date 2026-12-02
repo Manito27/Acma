@@ -1,10 +1,9 @@
 import axios from 'axios';
 
-const browserHostname = typeof window !== 'undefined' ? window.location.hostname : '127.0.0.1';
 const browserOrigin = typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:3000';
 const isDevelopment = process.env.NODE_ENV === 'development';
+const productionApiUrl = 'https://acmabackend.onrender.com/api';
 const isLoopbackHost = (hostname) => ['localhost', '127.0.0.1', '::1', '[::1]'].includes(hostname.toLowerCase());
-const defaultApiHostname = isLoopbackHost(browserHostname) ? '127.0.0.1' : browserHostname;
 let configuredApiUrl = process.env.REACT_APP_API_URL;
 
 if (isDevelopment) {
@@ -16,19 +15,18 @@ if (isDevelopment) {
   } catch {
     // Keep relative API URLs as configured.
   }
-} else if (configuredApiUrl && !isLoopbackHost(browserHostname)) {
+} else if (configuredApiUrl) {
   try {
     const configuredUrl = new URL(configuredApiUrl);
     if (isLoopbackHost(configuredUrl.hostname)) {
-      configuredUrl.hostname = browserHostname;
-      configuredApiUrl = configuredUrl.toString();
+      configuredApiUrl = productionApiUrl;
     }
   } catch {
     // Leave relative or custom API URLs as configured.
   }
 }
 
-configuredApiUrl = configuredApiUrl || `http://${defaultApiHostname}:8000/api`;
+configuredApiUrl = configuredApiUrl || productionApiUrl;
 
 const api = axios.create({
   baseURL: configuredApiUrl.replace(/\/+$/, ''),

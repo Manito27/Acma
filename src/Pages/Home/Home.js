@@ -5,10 +5,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import Whash from '../../assets/img/Whash.jpg';
 import BigLifiting from '../../assets/img/BigLifiting.jpg';
 import lifingtManager from '../../assets/img/lifingtManager.jpg';
-import evento1 from '../../assets/img/evento1.jpg';
 import prevencaoIncendiosImg from '../../assets/img/prevencao-incendios.jpg';
 import sobrevivenciaMarImg from '../../assets/img/sobrevivencia-mar.jpg';
 import segurancaMaritimaImg from '../../assets/img/seguranca-maritima.jpg';
+import RandomEventPhoto from './RandomEventPhoto';
 import { useLanguage } from '../../i18n/LanguageContext';
 
 const services = [
@@ -71,7 +71,7 @@ const Home = () => {
           </div>
         </div>
         <div className="hero-visual">
-          <img src={evento1} alt={t('Formação técnica e segurança marítima')} />
+          <RandomEventPhoto alt={t('Formação técnica e segurança marítima')} />
         </div>
       </div>
     </section>
@@ -134,7 +134,7 @@ const Home = () => {
           <Link to="/eventos">{t('Conhecer eventos')} <ArrowRightOutlined /></Link>
         </div>
         <article className="event-highlight">
-          <img src={evento1} alt={t('Sessão de formação marítima BST e DSD')} />
+          <RandomEventPhoto alt={t('Sessão de formação marítima BST e DSD')} />
           <div className="event-highlight-copy">
             <span className="eyebrow">MARPERITA &amp; ACMA</span>
             <h3>{t('Preparação prática para operações marítimas seguras')}</h3>
