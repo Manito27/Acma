@@ -7,7 +7,6 @@ import {
   Input,
   Modal,
   Popconfirm,
-  Select,
   Space,
   Table,
   Tag,
@@ -18,6 +17,7 @@ import {
   DeleteOutlined,
   EditOutlined,
   EyeOutlined,
+  FilePdfOutlined,
   FileProtectOutlined,
   LinkOutlined,
   PlusOutlined,
@@ -26,6 +26,8 @@ import {
   associateCertificateToUtente,
   createUtente,
   deleteUtente,
+  deleteUtenteCertificado,
+  getBackendFileUrl,
   getCertificados,
   getUtentes,
   getUtenteCertificados,
@@ -43,6 +45,11 @@ const getName = (utente) => {
 };
 
 const getRecordId = (utente) => utente.id ?? utente.pk;
+
+const getCertificateFile = (certificate) => {
+  const file = certificate?.arquivos ?? certificate?.arquivo ?? certificate?.ficheiro ?? certificate?.file;
+  return file && typeof file === 'object' ? file.url ?? file.path ?? '' : file ?? '';
+};
 
 const normalizeSearch = (value) => String(value ?? '')
   .trim()
@@ -84,10 +91,11 @@ const getErrorMessage = (error) => {
 const Inscri = () => {
   const screens = Grid.useBreakpoint();
   const [form] = Form.useForm();
-  const [associationForm] = Form.useForm();
   const [utentes, setUtentes] = useState([]);
   const [certificados, setCertificados] = useState([]);
   const [search, setSearch] = useState('');
+  const [certificateSearch, setCertificateSearch] = useState('');
+  const [selectedAssociationCertificateId, setSelectedAssociationCertificateId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadingCertificados, setLoadingCertificados] = useState(false);
@@ -102,6 +110,7 @@ const Inscri = () => {
   const [formOpen, setFormOpen] = useState(false);
   const [associationOpen, setAssociationOpen] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+  const [deletingAssociationId, setDeletingAssociationId] = useState(null);
 
   const filteredUtentes = useMemo(() => {
     const query = normalizeSearch(search);
@@ -113,6 +122,20 @@ const Inscri = () => {
         .some((value) => normalizeSearch(value).includes(query));
     });
   }, [search, utentes]);
+
+  const filteredCertificatesToAssociate = useMemo(() => {
+    const query = normalizeSearch(certificateSearch);
+    if (!query) return certificados;
+
+    return certificados.filter((certificate) => [
+      certificate.titulo,
+      certificate.nome,
+      certificate.codigo,
+      certificate.descricao,
+      certificate.data_emissao,
+      certificate.validade,
+    ].some((value) => normalizeSearch(value).includes(query)));
+  }, [certificateSearch, certificados]);
 
   const loadUtentes = useCallback(async () => {
     setLoading(true);
@@ -207,7 +230,8 @@ const Inscri = () => {
     }
 
     setAssociationUtente(utente);
-    associationForm.resetFields();
+    setCertificateSearch('');
+    setSelectedAssociationCertificateId(null);
     setCertificados([]);
     setAssociationOpen(true);
     setLoadingCertificados(true);
@@ -225,16 +249,17 @@ const Inscri = () => {
   const closeAssociationModal = () => {
     setAssociationOpen(false);
     setAssociationUtente(null);
-    associationForm.resetFields();
+    setCertificateSearch('');
+    setSelectedAssociationCertificateId(null);
   };
 
-  const onAssociateCertificate = async ({ certificado }) => {
+  const onAssociateCertificate = async () => {
     const utenteId = getRecordId(associationUtente ?? {});
-    if (utenteId == null) return;
+    if (utenteId == null || selectedAssociationCertificateId == null) return;
 
     setAssociating(true);
     try {
-      await associateCertificateToUtente(utenteId, certificado);
+      await associateCertificateToUtente(utenteId, selectedAssociationCertificateId);
       message.success('Certificado associado ao utente.');
       closeAssociationModal();
     } catch (error) {
@@ -262,8 +287,12 @@ const Inscri = () => {
             : relatedUtente;
           return String(relatedUtenteId) === String(utenteId);
         })
-        .map((relation) => relation.certificado ?? relation.certificate)
-        .filter((certificate) => certificate && typeof certificate === 'object')
+        .map((relation) => {
+          const certificate = relation.certificado ?? relation.certificate;
+          if (!certificate || typeof certificate !== 'object') return null;
+          return { ...certificate, associationId: relation.id ?? relation.pk };
+        })
+        .filter(Boolean)
         .sort((left, right) => String(left.titulo ?? left.nome ?? '').localeCompare(String(right.titulo ?? right.nome ?? ''), 'pt-MZ'));
       setAssociatedCertificates(relatedCertificates);
     } catch (error) {
@@ -271,6 +300,25 @@ const Inscri = () => {
       message.error(getErrorMessage(error));
     } finally {
       setLoadingAssociatedCertificates(false);
+    }
+  };
+
+  const removeCertificateAssociation = async (certificate) => {
+    const associationId = certificate.associationId;
+    if (associationId == null) {
+      message.error('Não foi possível identificar esta associação.');
+      return;
+    }
+
+    setDeletingAssociationId(associationId);
+    try {
+      await deleteUtenteCertificado(associationId);
+      setAssociatedCertificates((current) => current.filter((item) => String(item.associationId) !== String(associationId)));
+      message.success('Associação desfeita.');
+    } catch (error) {
+      message.error(getErrorMessage(error));
+    } finally {
+      setDeletingAssociationId(null);
     }
   };
 
@@ -295,13 +343,6 @@ const Inscri = () => {
       width: 88,
       ellipsis: true,
       render: (_, record) => getPerson(record).nuit ?? '—',
-    },
-    {
-      title: 'Registado em',
-      key: 'data',
-      width: 90,
-      ellipsis: true,
-      render: (_, record) => formatDate(record.data_criacao ?? record.created_at ?? record.data_inscricao),
     },
     {
       title: 'Estado',
@@ -429,36 +470,63 @@ const Inscri = () => {
         onCancel={closeAssociationModal}
         footer={null}
         destroyOnClose
+        width={700}
       >
-        <Form form={associationForm} layout="vertical" onFinish={onAssociateCertificate}>
-          <Form.Item
-            name="certificado"
-            label="Certificado"
-            rules={[{ required: true, message: 'Selecione um certificado.' }]}
-          >
-            <Select
-              showSearch
-              loading={loadingCertificados}
-              placeholder="Pesquise e selecione um certificado"
-              optionFilterProp="label"
-              notFoundContent={loadingCertificados ? 'A carregar certificados…' : 'Nenhum certificado disponível.'}
-              filterOption={(input, option) => normalizeSearch(option?.label).includes(normalizeSearch(input))}
-              options={certificados
-                .map((certificado) => {
-                  const id = getRecordId(certificado);
-                  const label = certificado.titulo ?? certificado.nome ?? certificado.codigo ?? `Certificado ${id ?? ''}`;
-                  return id == null ? null : { value: id, label: String(label) };
-                })
-                .filter(Boolean)}
-            />
-          </Form.Item>
+        <div className="admin-certificate-association-list">
+          <Input
+            allowClear
+            aria-label="Pesquisar certificados"
+            placeholder="Pesquisar certificados"
+            value={certificateSearch}
+            onChange={(event) => setCertificateSearch(event.target.value)}
+          />
+          <Table
+            rowKey={(certificate) => getRecordId(certificate)}
+            rowSelection={{
+              type: 'radio',
+              selectedRowKeys: selectedAssociationCertificateId == null ? [] : [selectedAssociationCertificateId],
+              onChange: ([certificateId]) => setSelectedAssociationCertificateId(certificateId ?? null),
+            }}
+            onRow={(certificate) => ({ onClick: () => setSelectedAssociationCertificateId(getRecordId(certificate)) })}
+            columns={[
+              {
+                title: 'Certificado',
+                key: 'titulo',
+                ellipsis: true,
+                render: (_, certificate) => (
+                  <div className="utente-certificate-title">
+                    <strong>{certificate.titulo ?? certificate.nome ?? certificate.codigo ?? 'Sem título'}</strong>
+                    {certificate.descricao && <small>{certificate.descricao}</small>}
+                  </div>
+                ),
+              },
+              { title: 'Emissão', key: 'data_emissao', width: 110, render: (_, certificate) => formatDate(certificate.data_emissao) },
+              { title: 'Validade', key: 'validade', width: 110, render: (_, certificate) => certificate.validade ? formatDate(certificate.validade) : 'Indefinida' },
+            ]}
+            dataSource={filteredCertificatesToAssociate}
+            loading={loadingCertificados}
+            pagination={false}
+            scroll={screens.lg ? { y: 320 } : { x: 570, y: 320 }}
+            locale={{
+              emptyText: loadingCertificados
+                ? 'A carregar certificados…'
+                : certificateSearch
+                  ? 'Nenhum certificado corresponde à pesquisa.'
+                  : 'Ainda não existem certificados.',
+            }}
+          />
           <Space>
             <Button onClick={closeAssociationModal}>Cancelar</Button>
-            <Button type="primary" htmlType="submit" loading={associating} disabled={loadingCertificados || certificados.length === 0}>
+            <Button
+              type="primary"
+              loading={associating}
+              disabled={loadingCertificados || selectedAssociationCertificateId == null}
+              onClick={onAssociateCertificate}
+            >
               Associar certificado
             </Button>
           </Space>
-        </Form>
+        </div>
       </Modal>
 
       <Modal
@@ -490,7 +558,7 @@ const Inscri = () => {
         width={680}
       >
         <Table
-          rowKey={(certificate) => getRecordId(certificate) ?? `${certificate.titulo ?? certificate.nome ?? 'certificado'}-${certificate.data_emissao ?? ''}`}
+          rowKey={(certificate) => certificate.associationId ?? getRecordId(certificate) ?? `${certificate.titulo ?? certificate.nome ?? 'certificado'}-${certificate.data_emissao ?? ''}`}
           columns={[
             {
               title: 'Certificado',
@@ -500,6 +568,49 @@ const Inscri = () => {
             },
             { title: 'Emissao', key: 'data_emissao', width: 130, render: (_, certificate) => formatDate(certificate.data_emissao) },
             { title: 'Validade', key: 'validade', width: 130, render: (_, certificate) => certificate.validade ? formatDate(certificate.validade) : 'Indefinida' },
+            {
+              title: 'Ficheiro',
+              key: 'ficheiro',
+              width: 90,
+              render: (_, certificate) => {
+                const file = getCertificateFile(certificate);
+                return (
+                  <Tooltip title="Visualizar certificado">
+                    <Button
+                      type="text"
+                      size="small"
+                      aria-label={`Visualizar certificado ${certificate.titulo ?? certificate.nome ?? ''}`}
+                      icon={<FilePdfOutlined />}
+                      disabled={!file}
+                      onClick={() => window.open(getBackendFileUrl(file), '_blank', 'noopener,noreferrer')}
+                    />
+                  </Tooltip>
+                );
+              },
+            },
+            {
+              title: 'Ações',
+              key: 'acoes',
+              width: 125,
+              render: (_, certificate) => {
+                const associationId = certificate.associationId;
+                const removing = associationId != null && String(deletingAssociationId) === String(associationId);
+                return (
+                  <Button
+                    type="link"
+                    size="small"
+                    danger
+                    aria-label={`Desfazer associação de ${certificate.titulo ?? certificate.nome ?? 'certificado'}`}
+                    icon={<DeleteOutlined />}
+                    disabled={associationId == null}
+                    loading={removing}
+                    onClick={() => removeCertificateAssociation(certificate)}
+                  >
+                    Desassociar
+                  </Button>
+                );
+              },
+            },
           ]}
           dataSource={associatedCertificates}
           loading={loadingAssociatedCertificates}

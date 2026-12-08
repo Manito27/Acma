@@ -7,8 +7,8 @@ import {
   Input,
   Modal,
   Popconfirm,
-  Select,
   Space,
+  Tag,
   Table,
   Tooltip,
   Upload,
@@ -18,6 +18,7 @@ import {
   DeleteOutlined,
   EditOutlined,
   EyeOutlined,
+  FilePdfOutlined,
   LinkOutlined,
   PlusOutlined,
   UploadOutlined,
@@ -26,6 +27,7 @@ import {
   associateCertificateToUtente,
   createCertificado,
   deleteCertificado,
+  deleteUtenteCertificado,
   getBackendFileUrl,
   getCertificados,
   getUtenteCertificados,
@@ -94,15 +96,17 @@ const getErrorMessage = (error) => {
 const Consultas = () => {
   const screens = Grid.useBreakpoint();
   const [form] = Form.useForm();
-  const [associationForm] = Form.useForm();
   const [certificados, setCertificados] = useState([]);
   const [utentes, setUtentes] = useState([]);
   const [associations, setAssociations] = useState([]);
   const [search, setSearch] = useState('');
+  const [associationSearch, setAssociationSearch] = useState('');
+  const [selectedAssociationUtenteId, setSelectedAssociationUtenteId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [associating, setAssociating] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+  const [deletingAssociationId, setDeletingAssociationId] = useState(null);
   const [editingCertificate, setEditingCertificate] = useState(null);
   const [selectedCertificate, setSelectedCertificate] = useState(null);
   const [associationCertificate, setAssociationCertificate] = useState(null);
@@ -172,6 +176,17 @@ const Consultas = () => {
       ].some((value) => normalizeSearch(value).includes(query));
     });
   }, [certificados, getRelatedUtentes, search]);
+
+  const filteredAssociationUtentes = useMemo(() => {
+    const query = normalizeSearch(associationSearch);
+    if (!query) return utentes;
+
+    return utentes.filter((utente) => {
+      const person = getPerson(utente);
+      return [getUtenteName(utente), person.nuit, person.email, person.username]
+        .some((value) => normalizeSearch(value).includes(query));
+    });
+  }, [associationSearch, utentes]);
 
   const openCreateForm = () => {
     setEditingCertificate(null);
@@ -256,23 +271,25 @@ const Consultas = () => {
 
   const openAssociationModal = (certificate) => {
     setAssociationCertificate(certificate);
-    associationForm.resetFields();
+    setAssociationSearch('');
+    setSelectedAssociationUtenteId(null);
     setAssociationOpen(true);
   };
 
   const closeAssociationModal = () => {
     setAssociationOpen(false);
     setAssociationCertificate(null);
-    associationForm.resetFields();
+    setAssociationSearch('');
+    setSelectedAssociationUtenteId(null);
   };
 
-  const onAssociateUtente = async ({ utente }) => {
+  const onAssociateUtente = async () => {
     const certificateId = getId(associationCertificate ?? {});
-    if (certificateId == null) return;
+    if (certificateId == null || selectedAssociationUtenteId == null) return;
 
     setAssociating(true);
     try {
-      await associateCertificateToUtente(utente, certificateId);
+      await associateCertificateToUtente(selectedAssociationUtenteId, certificateId);
       message.success('Utente associado ao certificado.');
       closeAssociationModal();
       await loadData();
@@ -280,6 +297,51 @@ const Consultas = () => {
       message.error(getErrorMessage(error));
     } finally {
       setAssociating(false);
+    }
+  };
+
+  const onUnassociateSelectedUtente = async () => {
+    const association = associations.find((relation) => {
+      const relationCertificate = getRelationReference(relation, 'certificado') ?? getRelationReference(relation, 'certificate');
+      const relationUtente = getRelationReference(relation, 'utente') ?? getRelationReference(relation, 'cliente') ?? getRelationReference(relation, 'usuario');
+      return sameId(getReferenceId(relationCertificate), getId(associationCertificate)) &&
+        sameId(getReferenceId(relationUtente), selectedAssociationUtenteId);
+    });
+    const associationId = getId(association);
+    if (associationId == null) {
+      message.error('Não foi possível identificar esta associação.');
+      return;
+    }
+
+    setAssociating(true);
+    try {
+      await deleteUtenteCertificado(associationId);
+      message.success('Associação desfeita.');
+      closeAssociationModal();
+      await loadData();
+    } catch (error) {
+      message.error(getErrorMessage(error));
+    } finally {
+      setAssociating(false);
+    }
+  };
+
+  const removeUtenteAssociation = async (association) => {
+    const associationId = getId(association);
+    if (associationId == null) {
+      message.error('Não foi possível identificar esta associação.');
+      return;
+    }
+
+    setDeletingAssociationId(associationId);
+    try {
+      await deleteUtenteCertificado(associationId);
+      setAssociations((current) => current.filter((item) => !sameId(getId(item), associationId)));
+      message.success('Associação desfeita.');
+    } catch (error) {
+      message.error(getErrorMessage(error));
+    } finally {
+      setDeletingAssociationId(null);
     }
   };
 
@@ -305,21 +367,31 @@ const Consultas = () => {
     {
       title: 'Ações',
       key: 'acoes',
-      width: 128,
+      width: 156,
       render: (_, record) => {
         const id = getId(record);
         const availableUtenteCount = getAvailableUtentes(record).length;
-        const canAssociate = id != null && availableUtenteCount > 0;
+        const canManageAssociations = id != null && utentes.length > 0;
         return (
           <Space size={0} className="admin-table-actions">
             <Tooltip title="Ver detalhes">
               <Button type="text" size="small" aria-label={`Ver detalhes de ${getCertificateTitle(record)}`} icon={<EyeOutlined />} onClick={() => setSelectedCertificate(record)} />
             </Tooltip>
+            <Tooltip title="Visualizar certificado">
+              <Button
+                type="text"
+                size="small"
+                aria-label={`Visualizar certificado ${getCertificateTitle(record)}`}
+                icon={<FilePdfOutlined />}
+                disabled={!getFilePath(record)}
+                onClick={() => window.open(getBackendFileUrl(getFilePath(record)), '_blank', 'noopener,noreferrer')}
+              />
+            </Tooltip>
             <Tooltip title="Editar certificado">
               <Button type="text" size="small" aria-label={`Editar ${getCertificateTitle(record)}`} icon={<EditOutlined />} disabled={id == null} onClick={() => openEditForm(record)} />
             </Tooltip>
-            <Tooltip title={canAssociate ? 'Associar utente' : utentes.length ? 'Todos os utentes já estão associados' : 'Não existem utentes registados'}>
-              <Button type="text" size="small" aria-label={`Associar utente a ${getCertificateTitle(record)}`} icon={<LinkOutlined />} disabled={!canAssociate} onClick={() => openAssociationModal(record)} />
+            <Tooltip title={!canManageAssociations ? 'Não existem utentes registados' : availableUtenteCount ? 'Associar ou desassociar utentes' : 'Desfazer associações'}>
+              <Button type="text" size="small" aria-label={`Gerir utentes associados a ${getCertificateTitle(record)}`} icon={<LinkOutlined />} disabled={!canManageAssociations} onClick={() => openAssociationModal(record)} />
             </Tooltip>
             <Popconfirm
               title="Eliminar certificado?"
@@ -339,7 +411,21 @@ const Consultas = () => {
     },
   ];
 
-  const detailUtentes = selectedCertificate ? getRelatedUtentes(selectedCertificate) : [];
+  const detailAssociations = selectedCertificate
+    ? associations
+      .filter((relation) => {
+        const relationCertificate = getRelationReference(relation, 'certificado') ?? getRelationReference(relation, 'certificate');
+        return sameId(getReferenceId(relationCertificate), getId(selectedCertificate));
+      })
+      .map((relation) => {
+        const reference = getRelationReference(relation, 'utente') ?? getRelationReference(relation, 'cliente') ?? getRelationReference(relation, 'usuario');
+        const referenceId = getReferenceId(reference);
+        const utente = reference && typeof reference === 'object'
+          ? reference
+          : utentes.find((item) => sameId(getId(item), referenceId));
+        return { ...relation, associatedUtente: utente };
+      })
+    : [];
   const selectedFilePath = selectedCertificate ? getFilePath(selectedCertificate) : '';
   const associatedIds = associationCertificate
     ? new Set(getRelatedUtentes(associationCertificate).map((utente) => String(getId(utente))))
@@ -347,7 +433,14 @@ const Consultas = () => {
   const availableUtentes = associationCertificate
     ? utentes.filter((utente) => getId(utente) != null && !associatedIds.has(String(getId(utente))))
     : [];
-
+  const selectedUtenteAssociation = associationCertificate && selectedAssociationUtenteId != null
+    ? associations.find((relation) => {
+      const relationCertificate = getRelationReference(relation, 'certificado') ?? getRelationReference(relation, 'certificate');
+      const relationUtente = getRelationReference(relation, 'utente') ?? getRelationReference(relation, 'cliente') ?? getRelationReference(relation, 'usuario');
+      return sameId(getReferenceId(relationCertificate), getId(associationCertificate)) &&
+        sameId(getReferenceId(relationUtente), selectedAssociationUtenteId);
+    })
+    : null;
   return (
     <section className="admin-data-page">
       <header className="admin-data-heading">
@@ -426,42 +519,89 @@ const Consultas = () => {
         onCancel={closeAssociationModal}
         footer={null}
         destroyOnClose
+        width={700}
       >
-        <Form form={associationForm} layout="vertical" onFinish={onAssociateUtente}>
-          <Form.Item
-            name="utente"
-            label={`Utente${availableUtentes.length ? ` (${availableUtentes.length} disponiveis)` : ''}`}
-            extra={availableUtentes.length ? 'Todos os utentes disponiveis aparecem na lista.' : 'Nao existem utentes disponiveis para este certificado.'}
-            rules={[{ required: true, message: 'Selecione um utente.' }]}
-          >
-            <Select
-              showSearch
-              loading={loading}
-              placeholder="Selecione um utente da lista"
-              optionFilterProp="label"
-              filterOption={(input, option) => normalizeSearch(option?.label).includes(normalizeSearch(input))}
-              notFoundContent={utentes.length ? 'Todos os utentes ja estao associados a este certificado.' : 'Ainda nao existem utentes registados.'}
-              options={availableUtentes.map((utente) => {
-                const person = getPerson(utente);
-                const identifiers = [
-                  person.nuit && `NUIT ${person.nuit}`,
-                  person.email,
-                  person.username,
-                ].filter(Boolean);
-                return {
-                  value: getId(utente),
-                  label: [getUtenteName(utente), identifiers.join(' · ')].filter(Boolean).join(' · '),
-                };
-              })}
-            />
-          </Form.Item>
+        <div className="admin-certificate-association-list">
+          <Input
+            allowClear
+            aria-label="Pesquisar utentes"
+            placeholder="Pesquisar utentes por nome, e-mail ou NUIT"
+            value={associationSearch}
+            onChange={(event) => setAssociationSearch(event.target.value)}
+          />
+          <p className="admin-certificate-association-hint">
+            Selecione um utente disponível para associar, ou um já associado para desfazer a ligação.
+          </p>
+          <Table
+            rowKey={(utente) => getId(utente)}
+            rowSelection={{
+              type: 'radio',
+              selectedRowKeys: selectedAssociationUtenteId == null ? [] : [selectedAssociationUtenteId],
+              onChange: ([utenteId]) => setSelectedAssociationUtenteId(utenteId ?? null),
+            }}
+            onRow={(utente) => ({ onClick: () => setSelectedAssociationUtenteId(getId(utente)) })}
+            columns={[
+              {
+                title: 'Utente',
+                key: 'nome',
+                ellipsis: true,
+                render: (_, utente) => getUtenteName(utente),
+              },
+              {
+                title: 'E-mail / NUIT',
+                key: 'identificacao',
+                ellipsis: true,
+                render: (_, utente) => {
+                  const person = getPerson(utente);
+                  return [person.email, person.nuit && `NUIT ${person.nuit}`].filter(Boolean).join(' · ') || '—';
+                },
+              },
+              {
+                title: 'Estado',
+                key: 'estado_associacao',
+                width: 120,
+                render: (_, utente) => {
+                  const alreadyAssociated = associatedIds.has(String(getId(utente)));
+                  return <Tag color={alreadyAssociated ? 'default' : 'green'}>{alreadyAssociated ? 'Já associado' : 'Disponível'}</Tag>;
+                },
+              },
+            ]}
+            dataSource={filteredAssociationUtentes.filter((utente) => getId(utente) != null)}
+            loading={loading}
+            pagination={false}
+            scroll={screens.lg ? { y: 320 } : { x: 570, y: 320 }}
+            locale={{
+              emptyText: loading
+                ? 'A carregar utentes…'
+                : associationSearch
+                  ? 'Nenhum utente corresponde à pesquisa.'
+                  : 'Ainda não existem utentes registados.',
+            }}
+          />
           <Space>
             <Button onClick={closeAssociationModal}>Cancelar</Button>
-            <Button type="primary" htmlType="submit" loading={associating} disabled={availableUtentes.length === 0}>
-              Associar utente
-            </Button>
+            {selectedUtenteAssociation ? (
+              <Button
+                danger
+                loading={associating}
+                disabled={loading}
+                icon={<DeleteOutlined />}
+                onClick={onUnassociateSelectedUtente}
+              >
+                Desassociar utente
+              </Button>
+            ) : (
+              <Button
+                type="primary"
+                loading={associating}
+                disabled={loading || availableUtentes.length === 0 || selectedAssociationUtenteId == null}
+                onClick={onAssociateUtente}
+              >
+                Associar utente
+              </Button>
+            )}
           </Space>
-        </Form>
+        </div>
       </Modal>
 
       <Modal
@@ -481,7 +621,32 @@ const Consultas = () => {
             <Descriptions.Item label="Data de emissão">{formatDate(selectedCertificate.data_emissao)}</Descriptions.Item>
             <Descriptions.Item label="Validade">{selectedCertificate.validade ? formatDate(selectedCertificate.validade) : 'Indefinida'}</Descriptions.Item>
             <Descriptions.Item label="Utentes associados">
-              {detailUtentes.length ? detailUtentes.map(getUtenteName).join(', ') : 'Sem utentes associados'}
+              {detailAssociations.length ? (
+                <Space direction="vertical" size={8}>
+                  {detailAssociations.map((association) => {
+                    const associationId = getId(association);
+                    const utenteName = association.associatedUtente
+                      ? getUtenteName(association.associatedUtente)
+                      : 'Utente';
+                    return (
+                      <Space key={associationId ?? `${utenteName}-${getReferenceId(getRelationReference(association, 'utente'))}`}>
+                        <span>{utenteName}</span>
+                        <Button
+                          type="text"
+                          size="small"
+                          danger
+                          icon={<DeleteOutlined />}
+                          disabled={associationId == null}
+                          loading={sameId(deletingAssociationId, associationId)}
+                          onClick={() => removeUtenteAssociation(association)}
+                        >
+                          Desassociar
+                        </Button>
+                      </Space>
+                    );
+                  })}
+                </Space>
+              ) : 'Sem utentes associados'}
             </Descriptions.Item>
             <Descriptions.Item label="Ficheiro">{selectedFilePath ? 'Disponível' : 'Não anexado'}</Descriptions.Item>
           </Descriptions>

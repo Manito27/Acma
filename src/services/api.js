@@ -4,7 +4,8 @@ const browserOrigin = typeof window !== 'undefined' ? window.location.origin : '
 const isDevelopment = process.env.NODE_ENV === 'development';
 const productionApiUrl = 'https://acmabackend.onrender.com/api';
 const isLoopbackHost = (hostname) => ['localhost', '127.0.0.1', '::1', '[::1]'].includes(hostname.toLowerCase());
-let configuredApiUrl = process.env.REACT_APP_API_URL;
+const originalApiUrl = process.env.REACT_APP_API_URL;
+let configuredApiUrl = originalApiUrl;
 
 if (isDevelopment) {
   try {
@@ -201,19 +202,50 @@ export const updateCertificado = (id, certificado) => {
 };
 export const deleteCertificado = (id) => api.delete(`/certificados/${encodeURIComponent(id)}/`);
 export const getUtenteCertificados = (params) => getCollection('/utente-certificados/', params);
+export const deleteUtenteCertificado = (id) => api.delete(`/utente-certificados/${encodeURIComponent(id)}/`);
 
 export const getBackendFileUrl = (filePath) => {
   if (!filePath) return '';
-  if (/^https?:\/\//i.test(filePath)) {
-    const fileUrl = new URL(filePath);
-    if (isDevelopment && isLoopbackHost(fileUrl.hostname)) {
-      return `${browserOrigin}${fileUrl.pathname}${fileUrl.search}${fileUrl.hash}`;
+
+  const getBackendOrigin = () => {
+    if (isDevelopment) {
+      let configuredUrl;
+      try {
+        configuredUrl = originalApiUrl ? new URL(originalApiUrl) : null;
+      } catch {
+        configuredUrl = null;
+      }
+
+      if (!configuredUrl || isLoopbackHost(configuredUrl.hostname)) {
+        const port = configuredUrl?.port || '8000';
+        return `${window.location.protocol}//${window.location.hostname}:${port}`;
+      }
+
+      return configuredUrl.origin;
     }
-    return filePath;
+
+    try {
+      const backendUrl = new URL(originalApiUrl || productionApiUrl, browserOrigin);
+      if (isLoopbackHost(backendUrl.hostname)) {
+        return new URL(configuredApiUrl || productionApiUrl, browserOrigin).origin;
+      }
+      return backendUrl.origin;
+    } catch {
+      return browserOrigin;
+    }
+  };
+
+  const backendOrigin = getBackendOrigin();
+  const rawFilePath = String(filePath);
+  if (/^https?:\/\//i.test(rawFilePath)) {
+    const fileUrl = new URL(rawFilePath);
+    if (isLoopbackHost(fileUrl.hostname)) {
+      return `${backendOrigin}${fileUrl.pathname}${fileUrl.search}${fileUrl.hash}`;
+    }
+    return rawFilePath;
   }
 
-  const apiOrigin = new URL(api.defaults.baseURL, window.location.origin).origin;
-  return new URL(filePath, `${apiOrigin}/`).toString();
+  return new URL(rawFilePath, `${backendOrigin}/`).toString();
 };
 
 export const downloadBackendFile = async (filePath, fileName) => {
